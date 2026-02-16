@@ -64,6 +64,7 @@ window.switchAdminSection = function(section) {
         case 'overview': loadDashboardData(); break;
         case 'products': loadProducts(); break;
         case 'orders': loadOrders(); break;
+        case 'partners': loadPartners(); break;
         case 'settings': loadSettings(); break;
     }
 
@@ -581,6 +582,219 @@ window.saveOrderNotes = async function(orderId) {
     } catch (error) {
         console.error('Error saving notes:', error);
         showToast('Error saving notes', 'error');
+    }
+};
+
+// ============================================
+// PARTNERS MANAGEMENT
+// ============================================
+let allAdminPartners = [];
+
+async function loadPartners() {
+    try {
+        const snapshot = await getDocs(
+            query(collection(db, 'partners'), orderBy('order', 'asc'))
+        );
+
+        allAdminPartners = [];
+        snapshot.forEach(d => {
+            allAdminPartners.push({ id: d.id, ...d.data() });
+        });
+
+        const container = document.getElementById('adminPartnersTable');
+
+        if (allAdminPartners.length === 0) {
+            container.innerHTML = '<p style="padding: 40px; text-align: center; color: var(--stone);">No partners yet. Click "Seed Existing Partners" to import your current partners, or "Add Partner" to add a new one.</p>';
+            return;
+        }
+
+        container.innerHTML = `
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Name</th>
+                        <th>Website</th>
+                        <th>Category</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${allAdminPartners.map(p => {
+                        const categoryLabels = { hospitality: 'Hospitality', corporate: 'Corporate', community: 'Community' };
+                        return `
+                            <tr>
+                                <td>${p.order ?? 0}</td>
+                                <td><strong>${escapeHtml(p.name)}</strong></td>
+                                <td>${p.url ? `<a href="${escapeAttr(p.url)}" target="_blank" rel="noopener" style="color: var(--sage-dark); text-decoration: none;">${escapeHtml(p.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>` : '<span style="color: var(--stone);">—</span>'}</td>
+                                <td>${escapeHtml(categoryLabels[p.category] || p.category || '—')}</td>
+                                <td><span class="status-badge ${p.isActive !== false ? 'active' : 'inactive'}">${p.isActive !== false ? 'Active' : 'Inactive'}</span></td>
+                                <td>
+                                    <div class="admin-actions">
+                                        <button class="admin-action-btn" onclick="editPartner('${p.id}')" title="Edit">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                                        </button>
+                                        <button class="admin-action-btn delete" onclick="deletePartner('${p.id}', '${escapeAttr(p.name)}')" title="Delete">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        `;
+                    }).join('')}
+                </tbody>
+            </table>
+        `;
+    } catch (error) {
+        console.error('Error loading partners:', error);
+        document.getElementById('adminPartnersTable').innerHTML = '<p style="padding: 40px; text-align: center; color: var(--red);">Error loading partners. Check console for details.</p>';
+    }
+}
+
+window.openPartnerEditor = function(partnerId) {
+    const modal = document.getElementById('partnerEditorModal');
+    const title = document.getElementById('partnerEditorTitle');
+    const form = document.getElementById('partnerEditorForm');
+
+    form.reset();
+    document.getElementById('partnerEditId').value = '';
+    document.getElementById('partnerOrder').value = allAdminPartners.length;
+    document.getElementById('partnerActive').checked = true;
+
+    if (partnerId) {
+        title.textContent = 'Edit Partner';
+        const partner = allAdminPartners.find(p => p.id === partnerId);
+        if (partner) {
+            document.getElementById('partnerEditId').value = partner.id;
+            document.getElementById('partnerName').value = partner.name || '';
+            document.getElementById('partnerUrl').value = partner.url || '';
+            document.getElementById('partnerCategory').value = partner.category || 'community';
+            document.getElementById('partnerLogo').value = partner.logoUrl || '';
+            document.getElementById('partnerOrder').value = partner.order ?? 0;
+            document.getElementById('partnerActive').checked = partner.isActive !== false;
+        }
+    } else {
+        title.textContent = 'Add Partner';
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.closePartnerEditor = function() {
+    document.getElementById('partnerEditorModal').style.display = 'none';
+};
+
+window.editPartner = function(partnerId) {
+    window.openPartnerEditor(partnerId);
+};
+
+window.savePartner = async function(e) {
+    e.preventDefault();
+
+    const editId = document.getElementById('partnerEditId').value;
+
+    const partnerData = {
+        name: document.getElementById('partnerName').value.trim(),
+        url: document.getElementById('partnerUrl').value.trim() || null,
+        category: document.getElementById('partnerCategory').value,
+        logoUrl: document.getElementById('partnerLogo').value.trim() || null,
+        order: parseInt(document.getElementById('partnerOrder').value) || 0,
+        isActive: document.getElementById('partnerActive').checked,
+        updatedAt: serverTimestamp()
+    };
+
+    try {
+        if (editId) {
+            await updateDoc(doc(db, 'partners', editId), partnerData);
+            showToast('Partner updated successfully', 'success');
+        } else {
+            partnerData.createdAt = serverTimestamp();
+            await addDoc(collection(db, 'partners'), partnerData);
+            showToast('Partner created successfully', 'success');
+        }
+
+        closePartnerEditor();
+        loadPartners();
+    } catch (error) {
+        console.error('Error saving partner:', error);
+        showToast('Error saving partner', 'error');
+    }
+};
+
+window.deletePartner = async function(partnerId, partnerName) {
+    if (!confirm(`Are you sure you want to delete "${partnerName}"? This cannot be undone.`)) {
+        return;
+    }
+
+    try {
+        await deleteDoc(doc(db, 'partners', partnerId));
+        showToast('Partner deleted', 'success');
+        loadPartners();
+    } catch (error) {
+        console.error('Error deleting partner:', error);
+        showToast('Error deleting partner', 'error');
+    }
+};
+
+// Seed existing hardcoded partners into Firestore
+window.seedPartners = async function() {
+    // Check if partners already exist
+    const existing = await getDocs(collection(db, 'partners'));
+    if (existing.size > 0) {
+        if (!confirm(`There are already ${existing.size} partners in the database. Do you want to add the default partners anyway? (This may create duplicates.)`)) {
+            return;
+        }
+    }
+
+    const defaultPartners = [
+        { name: 'Roam Homeware', url: 'https://roamhomeware.com/', category: 'community' },
+        { name: 'Orli Hotel (Orli La Jolla)', url: 'https://stayorli.com/', category: 'hospitality' },
+        { name: 'Lucia at Aviara', url: 'https://luciaaviara.com/', category: 'hospitality' },
+        { name: 'SAGO', url: 'https://www.sagoencinitas.com/', category: 'hospitality' },
+        { name: 'LSKD', url: 'https://lskd.com', category: 'corporate' },
+        { name: 'Wonderland', url: 'https://www.wonderlandob.com/', category: 'hospitality' },
+        { name: 'Studio Casually', url: 'https://www.studiocasually.com/contact', category: 'community' },
+        { name: 'HERO Fitness', url: 'https://heroboardfitness.com', category: 'community' },
+        { name: 'Moniker Coffee Co.', url: 'https://www.monikercoffee.com/', category: 'community' },
+        { name: 'Ocean Pacific Gym & Wellness', url: 'https://www.oceanpacificgym.com/', category: 'community' },
+        { name: 'Trident Coffee', url: 'https://tridentcoffee.com/', category: 'community' },
+        { name: 'LMNT', url: 'https://drinklmnt.com/', category: 'corporate' },
+        { name: 'Yesly', url: 'https://yeslywater.com/', category: 'corporate' },
+        { name: 'PNKYS', url: 'https://drinkpnkys.com/', category: 'community' },
+        { name: 'Brogi Mats', url: 'https://brogiyoga.com/', category: 'community' },
+        { name: 'VYB Swim', url: 'https://www.vybswim.com', category: 'community' },
+        { name: 'Brick & Bell', url: 'https://www.instagram.com/brickandbell/?hl=en', category: 'community' },
+        { name: 'Olive Club', url: 'https://oliveclubhouse.com/', category: 'community' },
+        { name: 'Zaytouna Olive Oil', url: 'https://zaytounaoliveoil.com/', category: 'community' },
+        { name: 'Like Air', url: 'https://likeair.com/', category: 'community' },
+        { name: 'Blenders', url: 'https://blenderseyewear.com', category: 'corporate' },
+        { name: 'SunBum', url: 'https://www.sunbum.com/', category: 'corporate' },
+        { name: 'ATARAHbody', url: 'https://atarahbody.com/', category: 'community' },
+        { name: 'BUYA', url: 'https://www.instagram.com/buya.designs/?hl=en', category: 'community' },
+        { name: 'Organic Jaguar', url: 'https://organicjaguar.com', category: 'community' },
+        { name: 'Herbs to Acupuncture', url: 'https://www.herbstoacupuncture.com/', category: 'community' },
+        { name: 'SLATE', url: 'https://slatemilk.com', category: 'corporate' },
+        { name: 'WildSociety', url: 'https://wildsociety.com', category: 'community' }
+    ];
+
+    try {
+        showToast('Seeding partners...', 'success');
+        for (let i = 0; i < defaultPartners.length; i++) {
+            await addDoc(collection(db, 'partners'), {
+                ...defaultPartners[i],
+                order: i,
+                isActive: true,
+                logoUrl: null,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+        }
+        showToast(`${defaultPartners.length} partners added successfully!`, 'success');
+        loadPartners();
+    } catch (error) {
+        console.error('Error seeding partners:', error);
+        showToast('Error seeding partners. Check console for details.', 'error');
     }
 };
 
