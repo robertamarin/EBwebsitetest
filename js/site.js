@@ -139,7 +139,10 @@
   function eventDate(ev){
     // Prefer the sortable ISO date (Firestore stores it in _sortDate) so events
     // still filter correctly even when the display string isn't parseable.
-    const d = new Date(ev._sortDate || ev.date || '');
+    // A bare "2026-06-27" is read as London midnight, which is the evening before
+    // in California, so events vanished on their own day. Add a local time to it.
+    const raw = ev._sortDate || ev.date || '';
+    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw + 'T00:00' : raw);
     return isNaN(d) ? null : d;
   }
   function getUpcoming(){

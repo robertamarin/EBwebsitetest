@@ -377,6 +377,7 @@ window.switchAdminSection = function(section) {
         case 'overview': loadDashboardData(); break;
         case 'products': loadProducts(); break;
         case 'events': loadEvents(); break;
+        case 'alerts': loadAppAlerts(); break;
         case 'gallery': loadGalleryItems(); break;
         case 'instructors': loadInstructors(); break;
         case 'testimonials': loadTestimonials(); break;
@@ -661,6 +662,7 @@ window.openEventEditor = function(eventId) {
     form.reset();
     document.getElementById('eventEditId').value = '';
     document.getElementById('eventActive').checked = true;
+    document.getElementById('eventAlert').checked = !eventId; // on for a new event, off for an edit
     pendingUploads['eventImageZone'] = [];
     preview.dataset.existingUrls = '[]';
     preview.innerHTML = '';
@@ -732,8 +734,22 @@ window.saveEvent = async function(e) {
             showToast('Event updated', 'success');
         } else {
             eventData.createdAt = serverTimestamp();
-            await addDoc(collection(db, 'events'), eventData);
+            const added = await addDoc(collection(db, 'events'), eventData);
+            document.getElementById('eventEditId').value = added.id;
             showToast('Event created', 'success');
+        }
+
+        // The event is saved by now, so an alert problem is reported on its own.
+        if (document.getElementById('eventAlert').checked && eventData.active) {
+            try {
+                const r = await callAlerts('sendAnnouncement', {
+                    id: crypto.randomUUID(), kind: 'event', eventId: document.getElementById('eventEditId').value,
+                    title: eventData.title, body: [eventData.dateDisplay, eventData.time, eventData.venue].filter(Boolean).join(' · ') || 'See the details in the app.'
+                });
+                showToast(`Event saved. Alert sent to ${r.sent} phone(s)`, 'success');
+            } catch (err) {
+                showToast('Event saved, but the alert did not send: ' + err.message, 'error');
+            }
         }
 
         closeEventEditor();
@@ -742,6 +758,70 @@ window.saveEvent = async function(e) {
         console.error('Error saving event:', error);
         showToast('Error saving event: ' + error.message, 'error');
     }
+};
+
+// ============================================
+// APP ALERTS (the iPhone app's Updates tab)
+// ============================================
+async function callAlerts(name, data) {
+    const token = await auth.currentUser.getIdToken();
+    const resp = await fetch(`${FUNCTIONS_BASE_URL}/${name}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(data)
+    });
+    const out = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(out.error || 'Failed');
+    return out;
+}
+
+async function loadAppAlerts() {
+    const box = document.getElementById('adminAlertsList');
+    try {
+        const snap = await getDocs(query(collection(db, 'announcements'), orderBy('createdAt', 'desc'), limit(50)));
+        box.innerHTML = snap.empty ? '<p style="padding:24px;text-align:center;color:var(--stone);">Nothing sent yet.</p>' : snap.docs.map(d => {
+            const a = d.data();
+            return `<div style="background:white;border:1px solid var(--border);border-radius:12px;padding:16px 20px;margin-bottom:12px;display:flex;gap:16px;align-items:flex-start;">
+                <div style="flex:1;"><strong>${escapeHtml(a.title)}</strong><p style="margin:4px 0;font-size:14px;">${escapeHtml(a.body)}</p>
+                <span style="font-size:12px;color:var(--stone);">${a.kind === 'event' ? 'Event' : 'Announcement'} · ${a.createdAt?.toDate ? a.createdAt.toDate().toLocaleString() : ''}</span></div>
+                <button class="btn-admin-secondary" onclick="removeAppAlert('${escapeAttr(d.id)}')">Remove</button>
+            </div>`;
+        }).join('');
+    } catch (error) {
+        console.error('Error loading alerts:', error);
+        box.innerHTML = '<p style="padding:24px;text-align:center;color:var(--stone);">Could not load the alerts.</p>';
+    }
+}
+
+let alertId = null; // stays the same across retries, so nobody is alerted twice
+window.sendAppAlert = async function(e) {
+    e.preventDefault();
+    if (!confirm('Send this to everyone who asked for announcements?')) return;
+    const btn = document.getElementById('alertSendBtn');
+    btn.disabled = true;
+    alertId = alertId || crypto.randomUUID();
+    try {
+        const r = await callAlerts('sendAnnouncement', {
+            id: alertId, kind: 'news',
+            title: document.getElementById('alertTitle').value,
+            body: document.getElementById('alertBody').value,
+            link: document.getElementById('alertLink').value
+        });
+        showToast(`Sent to ${r.sent} phone(s)${r.failed ? `, ${r.failed} failed` : ''}`, 'success');
+        alertId = null;
+        document.getElementById('alertForm').reset();
+        loadAppAlerts();
+    } catch (err) {
+        if (err.message === 'This was already sent') { alertId = null; loadAppAlerts(); }
+        showToast(err.message, 'error');
+    }
+    btn.disabled = false;
+};
+
+window.removeAppAlert = async function(id) {
+    if (!confirm('Take this down from the app?')) return;
+    try { await callAlerts('removeAnnouncement', { id }); showToast('Removed', 'success'); loadAppAlerts(); }
+    catch (err) { showToast(err.message, 'error'); }
 };
 
 window.deleteEvent = async function(eventId, eventTitle) {

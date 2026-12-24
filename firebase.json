@@ -1,11 +1,24 @@
-﻿{
+{
   "hosting": {
     "public": ".",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "functions/**"]
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "functions/**",
+      "functions-app/**"
+    ]
   },
-  "functions": {
-    "source": "functions"
-  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default"
+    },
+    {
+      "source": "functions-app",
+      "codebase": "app"
+    }
+  ],
   "firestore": {
     "rules": "firestore.rules"
   }

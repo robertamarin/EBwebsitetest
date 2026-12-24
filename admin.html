@@ -54,6 +54,10 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                     Events
                 </button>
+                <button class="admin-nav-item" data-section="alerts" onclick="switchAdminSection('alerts')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                    App Alerts
+                </button>
                 <button class="admin-nav-item" data-section="gallery" onclick="switchAdminSection('gallery')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21,15 16,10 5,21"/></svg>
                     Gallery
@@ -132,6 +136,30 @@
                 <div class="admin-event-cards" id="adminEventsGrid">
                     <p style="padding: 40px; text-align: center; color: var(--stone);">Loading...</p>
                 </div>
+            </div>
+
+            <!-- APP ALERTS SECTION -->
+            <div class="admin-section" id="sectionAlerts" style="display:none;">
+                <div class="admin-section-header">
+                    <h2>App Alerts</h2>
+                </div>
+                <form id="alertForm" onsubmit="sendAppAlert(event)" style="background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:24px;margin-bottom:24px;">
+                    <p style="margin:0 0 16px;font-size:14px;color:var(--stone);">Shows in the app under Updates and alerts everyone who asked for announcements.</p>
+                    <div class="admin-form-group">
+                        <label for="alertTitle">Title</label>
+                        <input type="text" id="alertTitle" maxlength="80" required placeholder="New training dates">
+                    </div>
+                    <div class="admin-form-group">
+                        <label for="alertBody">Message</label>
+                        <textarea id="alertBody" rows="3" maxlength="400" required placeholder="Two spots left in the spring training."></textarea>
+                    </div>
+                    <div class="admin-form-group">
+                        <label for="alertLink">Link (optional)</label>
+                        <input type="url" id="alertLink" placeholder="https://...">
+                    </div>
+                    <button type="submit" class="btn-admin-primary" id="alertSendBtn">Send to the app</button>
+                </form>
+                <div id="adminAlertsList"></div>
             </div>
 
             <!-- GALLERY SECTION -->
@@ -596,7 +624,11 @@
 
                 <div class="admin-form-check">
                     <input type="checkbox" id="eventActive" checked>
-                    <label for="eventActive">Active (visible on website)</label>
+                    <label for="eventActive">Active (visible on website and app)</label>
+                </div>
+                <div class="admin-form-check">
+                    <input type="checkbox" id="eventAlert">
+                    <label for="eventAlert">Send an alert to app users when I save</label>
                 </div>
 
                 <div class="admin-form-actions">

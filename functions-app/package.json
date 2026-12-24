@@ -1,0 +1,9 @@
+{
+  "name": "ethereal-balance-app-functions",
+  "description": "Phone alerts for the Ethereal Balance app. Kept apart from functions/ so deploying one never touches the shop's payments.",
+  "private": true,
+  "engines": { "node": "22" },
+  "main": "index.js",
+  "scripts": { "test": "node --test" },
+  "dependencies": { "firebase-admin": "^13.0.0", "firebase-functions": "^6.0.0" }
+}
